@@ -1,0 +1,22 @@
+# Dependencias
+node_modules/
+dist/
+coverage/
+
+# Entorno y credenciales
+.env
+.env.local
+.env.*.local
+
+# Archivos subidos en tiempo de ejecucion
+uploads/tickets/*
+!uploads/tickets/.gitkeep
+
+# APK generado (artefacto de compilacion)
+apk/*.apk
+
+# Logs y temporales
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
