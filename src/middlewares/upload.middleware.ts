@@ -32,7 +32,7 @@ export const uploadTicketImage = multer({
   storage,
   limits: {
     fileSize: env.MAX_UPLOAD_MB * 1024 * 1024,
-    files: 1,
+    files: 5,
   },
   fileFilter(_req, file, callback) {
     if (!allowedMimeTypes.has(file.mimetype)) {

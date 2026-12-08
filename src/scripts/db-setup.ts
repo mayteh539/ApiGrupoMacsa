@@ -9,7 +9,29 @@ const SETUP_FILES = [
   '03_seed.sql',
   '04_views.sql',
   '05_login.sql',
+  '06_actualizacion_catalogos.sql',
+  '07_departamentos_equipos_finales.sql',
+  '08_notificaciones.sql',
+  '10_empleados.sql',
+  '11_catalogos.sql',
+  '12_auditoria.sql',
+  '13_push_tokens.sql',
+  '14_roles_auditor.sql',
+  '15_tiempos_conformidad_permisos.sql',
 ];
+
+/** El login de aplicacion solo se crea cuando el secreto viene del entorno. */
+function renderSql(fileName: string, content: string): string {
+  if (fileName !== '05_login.sql') return content;
+  const password = env.DB_APP_LOGIN_PASSWORD;
+  if (!password) {
+    throw new Error(
+      'Defina DB_APP_LOGIN_PASSWORD en el entorno para ejecutar 05_login.sql',
+    );
+  }
+  const escaped = password.replace(/'/g, "''");
+  return content.replace(/\$\{DB_APP_LOGIN_PASSWORD\}/g, escaped);
+}
 
 function splitBatches(content: string): string[] {
   return content
@@ -24,7 +46,7 @@ async function runFile(pool: sql.ConnectionPool, fileName: string): Promise<void
     throw new Error(`No se encontro el archivo ${fullPath}`);
   }
 
-  const batches = splitBatches(fs.readFileSync(fullPath, 'utf8'));
+  const batches = splitBatches(renderSql(fileName, fs.readFileSync(fullPath, 'utf8')));
   console.log(`\n> ${fileName} (${batches.length} lotes)`);
 
   for (let index = 0; index < batches.length; index += 1) {
@@ -66,6 +88,10 @@ async function main(): Promise<void> {
     }
 
     for (const file of SETUP_FILES) {
+      if (file === '05_login.sql' && !env.DB_APP_LOGIN_PASSWORD) {
+        console.log('\n[skip] 05_login.sql: defina DB_APP_LOGIN_PASSWORD para crear el login');
+        continue;
+      }
       await runFile(pool, file);
     }
 

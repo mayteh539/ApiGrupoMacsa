@@ -19,6 +19,8 @@ import { buildReportCsv } from './reports/reports.service';
 import * as tickets from './tickets/tickets.service';
 import * as users from './users/users.service';
 
+vi.mock('./auditoria/auditoria.service', () => ({ recordAudit: vi.fn() }));
+
 const mockQuery = vi.mocked(query);
 const mockQueryOne = vi.mocked(queryOne);
 const mockTxQuery = vi.mocked(txQuery);
@@ -104,12 +106,15 @@ describe('empleados service', () => {
       .mockResolvedValueOnce({ id_empleado: 7 } as never)
       .mockResolvedValueOnce({ ...empleado, es_personal_it: true } as never);
 
-    const creado = await empleados.createEmployee({
-      nombre: 'Diego Morales',
-      puesto: 'Tecnico de Soporte',
-      area_centro_costo: 'Administracion',
-      es_personal_it: true,
-    });
+    const creado = await empleados.createEmployee(
+      {
+        nombre: 'Diego Morales',
+        puesto: 'Tecnico de Soporte',
+        area_centro_costo: 'Administracion',
+        es_personal_it: true,
+      },
+      admin,
+    );
 
     expect(creado.es_personal_it).toBe(true);
     const insertCall = mockQueryOne.mock.calls.find(([text]) =>
@@ -121,14 +126,16 @@ describe('empleados service', () => {
   it('edita el flag de IT y da de baja sin borrar el registro', async () => {
     mockQueryOne.mockResolvedValue(empleado as never);
 
-    const editado = await empleados.updateEmployee(7, { es_personal_it: true });
+    const editado = await empleados.updateEmployee(7, { es_personal_it: true }, admin);
     expect(editado.id_empleado).toBe(7);
     expect(mockQuery.mock.calls.some(([text]) =>
       text.includes('es_personal_it = @es_personal_it'),
     )).toBe(true);
 
-    await empleados.deactivateEmployee(7);
-    expect(mockQuery.mock.calls.some(([text]) => text.includes('activo = 0'))).toBe(true);
+    await empleados.deactivateEmployee(7, admin);
+    expect(mockTxQuery.mock.calls.some(([, text]) => String(text).includes('activo = 0'))).toBe(
+      true,
+    );
   });
 });
 
@@ -173,6 +180,26 @@ describe('asignacion de tickets', () => {
       }
       return null as never;
     });
+    mockTxQueryOne.mockImplementation(async (_transaction: unknown, text: string) => {
+      if (text.includes('INSERT INTO dbo.Notificaciones')) {
+        return { id_notificacion: 31 } as never;
+      }
+      if (text.includes('FROM dbo.Notificaciones n')) {
+        return {
+          id_notificacion: 31,
+          id_usuario: 9,
+          id_ticket: 12,
+          codigo_ticket: ticket.codigo_ticket,
+          tipo: 'ESTADO_ACTUALIZADO',
+          titulo: 'Ticket TCK-2026-0012 asignado a ti',
+          mensaje: 'Impresora sin respuesta',
+          leida: false,
+          fecha_creacion: '2026-11-20T10:00:00Z',
+          fecha_lectura: null,
+        } as never;
+      }
+      return null as never;
+    });
 
     const detalle = await tickets.assignTicket(admin, 12, {
       id_tecnico_asignado: 9,
@@ -185,6 +212,11 @@ describe('asignacion de tickets', () => {
     );
     expect(updateCall?.[2]).toMatchObject({ id_tecnico_asignado: 9, estado: 'ASIGNADO' });
     expect(mockTxQueryOne).toHaveBeenCalled();
+
+    const notificationCall = mockTxQueryOne.mock.calls.find(([, text]) =>
+      text.includes('INSERT INTO dbo.Notificaciones'),
+    );
+    expect(notificationCall?.[2]).toMatchObject({ id_usuario: 9, id_ticket: 12 });
   });
 });
 
@@ -219,13 +251,16 @@ describe('responsable de equipos', () => {
       return null as never;
     });
 
-    const equipo = await assets.createAsset({
-      codigo_activo: 'EQ-004',
-      nombre_equipo: 'Impresora termica',
-      categoria: 'Impresora',
-      id_departamento: 2,
-      id_empleado_responsable: 7,
-    });
+    const equipo = await assets.createAsset(
+      {
+        codigo_activo: 'EQ-004',
+        nombre_equipo: 'Impresora termica',
+        categoria: 'Impresora',
+        id_departamento: 2,
+        id_empleado_responsable: 7,
+      },
+      admin,
+    );
 
     expect(equipo.area_centro_costo_responsable).toBe('Produccion');
     const insertCall = mockQueryOne.mock.calls.find(([text]) =>
@@ -250,13 +285,16 @@ describe('responsable de equipos', () => {
     });
 
     await expect(
-      assets.createAsset({
-        codigo_activo: 'EQ-005',
-        nombre_equipo: 'Laptop',
-        categoria: 'Laptop',
-        id_departamento: 2,
-        id_empleado_responsable: 7,
-      }),
+      assets.createAsset(
+        {
+          codigo_activo: 'EQ-005',
+          nombre_equipo: 'Laptop',
+          categoria: 'Laptop',
+          id_departamento: 2,
+          id_empleado_responsable: 7,
+        },
+        admin,
+      ),
     ).rejects.toThrow(/inactivo/);
   });
 });

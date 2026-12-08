@@ -68,21 +68,29 @@ Copy-Item .env.example .env
 | --- | --- | --- |
 | `NODE_ENV` | Entorno | `development` |
 | `PORT` | Puerto HTTP | `3000` |
+| `HOST` | Direccion de escucha | `0.0.0.0` |
 | `API_PREFIX` | Prefijo de la API | `/api` |
 | `CORS_ORIGINS` | Origenes permitidos (coma) | `*` |
-| `PUBLIC_BASE_URL` | Host publico para URLs de adjuntos | `http://192.168.1.50:3000` |
+| `PUBLIC_BASE_URL` | Host publico para URLs de adjuntos | `http://<IP_SERVIDOR>:3000` |
 | `DB_SERVER` | Servidor SQL Server | `localhost` |
 | `DB_PORT` | Puerto SQL Server | `1433` |
 | `DB_NAME` | Base de datos | `DB_MACSA_TICKETS` |
 | `DB_USER` / `DB_PASSWORD` | Credenciales SQL | `sa` / `...` |
 | `DB_ENCRYPT` | Cifrado de conexion | `false` |
 | `DB_TRUST_SERVER_CERTIFICATE` | Confiar en certificado local | `true` |
+| `DB_APP_LOGIN_PASSWORD` | Password inyectada en `05_login.sql` (db:setup) | `...` |
+| `ADMIN_DEMO_PASSWORD` | Contrasena fija del usuario `admin` (solo desarrollo) | `Macsa2026!` |
+| `TECNICO_DEMO_PASSWORD` | Contrasena fija de `tecnico1`/`tecnico2` (solo desarrollo) | `Tecnico2026!` |
+| `USUARIO_DEMO_PASSWORD` | Contrasena fija de `solicitante1`–`solicitante3` (solo desarrollo) | `Usuario2026!` |
+| `AUDITOR_DEMO_PASSWORD` | Contrasena fija de `auditor1` (solo desarrollo) | `Auditor2026!` |
 | `JWT_SECRET` | Secreto JWT (>= 32 caracteres) | `...` |
 | `JWT_EXPIRES_IN` | Vigencia del token | `8h` |
 | `UPLOAD_DIR` | Carpeta de evidencias | `uploads/tickets` |
 | `MAX_UPLOAD_MB` | Tamano maximo por imagen | `5` |
+| `APK_FILE_NAME` | Nombre del APK servido en `/apk/` | `MacsaTickets-v1.0.0.apk` |
 
 > `.env` esta en `.gitignore`. No lo suba al repositorio.
+> Si `DB_APP_LOGIN_PASSWORD` no esta definida, `db:setup` omite `05_login.sql`.
 
 ### Base de datos
 
@@ -91,7 +99,10 @@ Opcion automatica (recomendada):
 ```powershell
 npm run db:setup          # crea DB, tablas, triggers, seed y vistas
 npm run db:reset          # elimina y vuelve a crear todo
-npm run seed:users        # usuarios demo con contrasenas bcrypt
+npm run seed:users        # usuarios demo con contrasenas fijas de .env (hash bcrypt)
+npm run seed:reset        # reasigna TODAS las contrasenas fijas demo
+npm run seed:reset -- tecnico1
+npm run seed:reset -- solicitante1
 ```
 
 Opcion manual con `sqlcmd` (el orden importa):
@@ -121,18 +132,35 @@ npm start          # produccion
 
 ## Usuarios demo
 
-Creados por `npm run seed:users`:
+Creados por `npm run seed:users`. **No hay contrasenas aleatorias**: todos los
+valores vienen de `.env`, se hashean una sola vez con bcrypt y se guardan en
+`dbo.Usuarios.password_hash`. El texto plano nunca se imprime ni se guarda.
 
-| Usuario | Contrasena | Rol |
+| Usuario | Contrasena fija (`.env`) | Rol |
 | --- | --- | --- |
-| `admin` | `Macsa2026!` | ADMIN_IT |
-| `tecnico1` | `Tecnico2026!` | TECNICO_IT |
-| `tecnico2` | `Tecnico2026!` | TECNICO_IT |
-| `solicitante1` | `Solicitante2026!` | SOLICITANTE |
-| `solicitante2` | `Solicitante2026!` | SOLICITANTE |
-| `solicitante3` | `Solicitante2026!` | SOLICITANTE |
+| `admin` | `ADMIN_DEMO_PASSWORD` (p. ej. `Macsa2026!`) | ADMIN_IT |
+| `tecnico1`, `tecnico2` | `TECNICO_DEMO_PASSWORD` (p. ej. `Tecnico2026!`) | TECNICO_IT |
+| `solicitante1`–`solicitante3` | `USUARIO_DEMO_PASSWORD` (p. ej. `Usuario2026!`) | SOLICITANTE |
+| `auditor1` | `AUDITOR_DEMO_PASSWORD` (p. ej. `Auditor2026!`) | AUDITOR |
 
-> Cambie estas contrasenas antes de usar el sistema en produccion.
+`seed:users` se rechaza con `NODE_ENV=production` y **no sobrescribe** cuentas
+existentes: solo crea las que faltan. Para volver a aplicar una contrasena fija
+a una cuenta ya creada se requiere la accion explicita `npm run seed:reset -- <usuario>`
+(o sin filtro para las siete cuentas). El evento se registra en
+`AuditoriaAcciones` con el admin como actor, el usuario afectado y hora local
+de Honduras (UTC-6). Opcionalmente `npx tsx src/scripts/seed-users.ts --reset
+<usuario> --password <valor>` asigna un valor puntual (8-100 caracteres).
+
+En produccion las contrasenas se administran desde la app: **Perfil → Usuarios
+→ Asignar o cambiar contrasena**. El endpoint es `PATCH /api/usuarios/:id` con
+`{ "password": "..." }` y solo responde a `ADMIN_IT`. Editar otros datos no
+toca `password_hash`. Al cambiar una contrasena, los tokens emitidos antes
+dejan de ser validos.
+
+> Si al iniciar sesion aparece `Invalid object name 'dbo.AuditoriaAcciones'`,
+> significa que falta la migracion de auditoria: ejecute `npm run db:setup`
+> (o aplique `database/12_auditoria.sql`) y vuelva a intentar. El login escribe
+> el evento `INICIAR_SESION`, por lo que la tabla debe existir antes de entrar.
 
 ## Endpoints principales
 
@@ -145,8 +173,9 @@ Todos los endpoints (salvo `/health` y `/auth/login`) requieren
 | --- | --- | --- |
 | POST | `/api/auth/login` | Inicia sesion y devuelve `{ token, user }` |
 | GET | `/api/auth/me` | Datos del usuario autenticado |
-| POST | `/api/auth/change-password` | Cambia la contrasena |
+| POST | `/api/auth/change-password` | Cambia la contrasena propia (exige la actual) |
 | POST | `/api/auth/logout` | Cierra sesion (registro de auditoria) |
+| PATCH | `/api/usuarios/:id` | Asigna/cambia contrasena ajena con `{ "password": "..." }` (solo `ADMIN_IT`) |
 
 ### Tickets
 
@@ -160,11 +189,40 @@ Todos los endpoints (salvo `/health` y `/auth/login`) requieren
 | PATCH | `/api/tickets/:id/estado` | Cambia estado segun reglas de rol |
 | POST | `/api/tickets/:id/notas` | Agrega nota al kardex |
 | POST | `/api/tickets/:id/adjuntos` | Agrega evidencia (multipart, campo `imagen`) |
+| DELETE | `/api/tickets/:id` | Baja logica auditada del ticket (admin, tecnico asignado o solicitante dueno) |
+
+### Auditoria (solo `ADMIN_IT`)
+
+Cada eliminacion guarda primero un snapshot completo en `dbo.AuditoriaAcciones`;
+la tabla no tiene FK hacia las entidades, por lo que el historial sobrevive a
+las bajas. Tambien se registran altas, ediciones, cambios de rol/estado,
+asignaciones, notas, evidencia, encuestas e inicios/cierres de sesion.
+Cada alta de usuario y cada asignacion/cambio de contrasena quedan auditados
+con el actor (`id_usuario_actor`, `nombre_actor`, `rol_actor`) y el usuario
+afectado en `resumen_datos`. `fecha_evento` se escribe siempre en hora local
+de Honduras (UTC-6, sin horario de verano) y se devuelve sin sufijo `Z` para
+que Flutter no vuelva a desplazarla.
+
+| Metodo | Ruta | Descripcion |
+| --- | --- | --- |
+| GET | `/api/auditoria` | Historial paginado, ordenado por fecha descendente |
+
+Filtros disponibles (combinables): `desde`, `hasta` (`YYYY-MM-DD` o ISO),
+`rol` (`ADMIN_IT`, `TECNICO_IT`, `SOLICITANTE`), `id_usuario_actor`,
+`entidad` (`Ticket`, `Equipo`, `Empleado`, `Usuario`, ...), `accion`,
+`solo_eliminaciones=true`, `search`, `page` y `limit`.
+
+Ejemplo:
+
+```text
+GET /api/auditoria?desde=2026-11-01&hasta=2026-11-30&rol=TECNICO_IT&entidad=Ticket
+```
 
 ### Encuestas, reportes y catalogos
 
 | Metodo | Ruta | Descripcion |
 | --- | --- | --- |
+| GET | `/api/catalogos/tickets` | Catalogos dinamicos de la app (estados, prioridades, categorias de equipo, estados operativos y roles) |
 | GET | `/api/encuestas/:idTicket` | Encuesta del ticket (si existe) |
 | POST | `/api/encuestas/:idTicket` | Registra encuesta y cierra el ticket |
 | GET | `/api/reportes/dashboard` | KPIs generales |
@@ -192,11 +250,32 @@ El cliente se conecta enviando el JWT en `auth.token`:
 io('http://servidor:3000', { auth: { token } });
 ```
 
+El servidor valida el mismo token contra la base de datos que el middleware
+HTTP: si la contrasena, el rol o el estado del usuario cambiaron, el token
+anterior tambien se rechaza en Socket.io.
+
 | Evento | Destinatarios | Momento |
 | --- | --- | --- |
 | `ticket:creado` | `ADMIN_IT` | Se registra un ticket nuevo |
 | `ticket:asignado` | Tecnico asignado | Se asigna o reasigna un ticket |
 | `ticket:actualizado` | Solicitante | Cambio de estado, nota o adjunto |
+
+Todos estos eventos y `notificacion:nueva` incluyen `sound: "ticket_alert"` y
+`alert_key` para que la app reproduzca una unica alerta sonora.
+
+## Notificaciones push (FCM, opcional)
+
+Con `FCM_ENABLED=true` y credenciales de Firebase (ver `.env.example`), la API
+envia la misma alerta a los dispositivos registrados. El payload incluye
+`android.notification.sound = "ticket_alert"`,
+`apns.payload.aps.sound = "ticket_alert.wav"` y `data.sound`.
+
+| Metodo | Ruta | Descripcion |
+| --- | --- | --- |
+| POST | `/api/push/token` | Registra `{ token, plataforma }` (`android` o `ios`) |
+| DELETE | `/api/push/token` | Elimina `{ token }` del usuario actual |
+
+La tabla `dbo.DispositivosToken` se crea con `npm run db:setup`.
 
 ## Pruebas y validacion
 
@@ -226,7 +305,7 @@ Para generar uno nuevo apuntando a otro servidor:
 
 ```powershell
 cd C:\Users\mayte\Documents\ProyectoGrupoMacsa
-flutter build apk --release --dart-define=API_URL=http://192.168.1.50:3000
+flutter build apk --release --dart-define=API_URL=http://<IP_SERVIDOR>:3000
 Copy-Item build\app\outputs\flutter-apk\app-release.apk ..\ApiGrupoMacsa\apk\MacsaTickets-v1.0.0.apk -Force
 ```
 

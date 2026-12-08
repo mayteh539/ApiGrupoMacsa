@@ -1,5 +1,8 @@
 import { query, queryOne } from '../../config/database';
 import { ApiError } from '../../shared/errors';
+import type { AuthUser } from '../../types/express';
+import { AUDIT_ACTIONS, AUDIT_ENTITIES } from '../auditoria/auditoria.constants';
+import { recordAudit } from '../auditoria/auditoria.service';
 import type {
   CreateCategoryDto,
   CreateDepartmentDto,
@@ -12,6 +15,7 @@ export interface Department {
   nombre_departamento: string;
   ubicacion_planta: string | null;
   activo: boolean;
+  es_administracion: boolean;
 }
 
 export interface Category {
@@ -21,16 +25,76 @@ export interface Category {
   activo: boolean;
 }
 
+export interface CatalogOption {
+  clave: string;
+  etiqueta: string;
+  color: string | null;
+  orden: number;
+  activo: boolean;
+}
+
+export interface TicketPriorityOption extends CatalogOption {
+  es_predeterminada: boolean;
+}
+
+export interface NamedCatalogOption {
+  id: number;
+  nombre: string;
+  orden: number;
+  activo: boolean;
+}
+
+export interface TicketCatalog {
+  estados: CatalogOption[];
+  prioridades: TicketPriorityOption[];
+  categoriasEquipo: NamedCatalogOption[];
+  estadosOperativos: CatalogOption[];
+  roles: Array<{ id: number; clave: string; etiqueta: string }>;
+}
+
 export async function listDepartments(onlyActive = false): Promise<Department[]> {
   return query<Department>(
-    `SELECT id_departamento, nombre_departamento, ubicacion_planta, activo
+    `SELECT id_departamento, nombre_departamento, ubicacion_planta,
+            activo, es_administracion
        FROM dbo.Departamentos
       ${onlyActive ? 'WHERE activo = 1' : ''}
       ORDER BY nombre_departamento`,
   );
 }
 
-export async function createDepartment(dto: CreateDepartmentDto): Promise<Department> {
+export async function getTicketCatalog(): Promise<TicketCatalog> {
+  const [estados, prioridades, categoriasEquipo, estadosOperativos, roles] =
+    await Promise.all([
+      query<CatalogOption>(
+        `SELECT clave, etiqueta, color, orden, activo
+           FROM dbo.TicketEstados ORDER BY orden, clave`,
+      ),
+      query<TicketPriorityOption>(
+        `SELECT clave, etiqueta, color, orden, es_predeterminada, activo
+           FROM dbo.TicketPrioridades ORDER BY orden, clave`,
+      ),
+      query<NamedCatalogOption>(
+        `SELECT id_categoria_equipo AS id, nombre, orden, activo
+           FROM dbo.CategoriasEquipo ORDER BY orden, nombre`,
+      ),
+      query<CatalogOption>(
+        `SELECT clave, etiqueta, CAST(NULL AS NVARCHAR(16)) AS color, orden, activo
+           FROM dbo.EstadosOperativosEquipo ORDER BY orden, clave`,
+      ),
+      query<{ id: number; clave: string; etiqueta: string }>(
+        `SELECT id_rol AS id, nombre_rol AS clave,
+                COALESCE(descripcion, nombre_rol) AS etiqueta
+           FROM dbo.Roles ORDER BY id_rol`,
+      ),
+    ]);
+
+  return { estados, prioridades, categoriasEquipo, estadosOperativos, roles };
+}
+
+export async function createDepartment(
+  dto: CreateDepartmentDto,
+  actor: AuthUser,
+): Promise<Department> {
   const duplicate = await queryOne<{ id_departamento: number }>(
     'SELECT id_departamento FROM dbo.Departamentos WHERE nombre_departamento = @nombre_departamento',
     { nombre_departamento: dto.nombre_departamento },
@@ -52,12 +116,20 @@ export async function createDepartment(dto: CreateDepartmentDto): Promise<Depart
     'SELECT id_departamento, nombre_departamento, ubicacion_planta, activo FROM dbo.Departamentos WHERE id_departamento = @id',
     { id: inserted!.id_departamento },
   );
+  await recordAudit({
+    entidad: AUDIT_ENTITIES.DEPARTAMENTO,
+    registroId: row!.id_departamento,
+    accion: AUDIT_ACTIONS.CREAR,
+    actor,
+    resumenDatos: { registro: row },
+  });
   return row!;
 }
 
 export async function updateDepartment(
   id: number,
   dto: UpdateDepartmentDto,
+  actor: AuthUser,
 ): Promise<Department> {
   const existing = await queryOne<Department>(
     'SELECT id_departamento, nombre_departamento, ubicacion_planta, activo FROM dbo.Departamentos WHERE id_departamento = @id',
@@ -94,6 +166,15 @@ export async function updateDepartment(
     'SELECT id_departamento, nombre_departamento, ubicacion_planta, activo FROM dbo.Departamentos WHERE id_departamento = @id',
     { id },
   );
+  await recordAudit({
+    entidad: AUDIT_ENTITIES.DEPARTAMENTO,
+    registroId: id,
+    accion: dto.activo !== undefined && dto.activo !== existing.activo
+      ? AUDIT_ACTIONS.CAMBIAR_ESTADO
+      : AUDIT_ACTIONS.ACTUALIZAR,
+    actor,
+    resumenDatos: { anterior: existing, actualizado: updated, cambios: dto },
+  });
   return updated!;
 }
 
@@ -106,7 +187,7 @@ export async function listCategories(onlyActive = false): Promise<Category[]> {
   );
 }
 
-export async function createCategory(dto: CreateCategoryDto): Promise<Category> {
+export async function createCategory(dto: CreateCategoryDto, actor: AuthUser): Promise<Category> {
   const duplicate = await queryOne<{ id_categoria: number }>(
     'SELECT id_categoria FROM dbo.CategoriasProblema WHERE nombre_categoria = @nombre_categoria',
     { nombre_categoria: dto.nombre_categoria },
@@ -128,10 +209,21 @@ export async function createCategory(dto: CreateCategoryDto): Promise<Category> 
     'SELECT id_categoria, nombre_categoria, descripcion, activo FROM dbo.CategoriasProblema WHERE id_categoria = @id',
     { id: inserted!.id_categoria },
   );
+  await recordAudit({
+    entidad: AUDIT_ENTITIES.CATEGORIA,
+    registroId: row!.id_categoria,
+    accion: AUDIT_ACTIONS.CREAR,
+    actor,
+    resumenDatos: { registro: row },
+  });
   return row!;
 }
 
-export async function updateCategory(id: number, dto: UpdateCategoryDto): Promise<Category> {
+export async function updateCategory(
+  id: number,
+  dto: UpdateCategoryDto,
+  actor: AuthUser,
+): Promise<Category> {
   const existing = await queryOne<Category>(
     'SELECT id_categoria, nombre_categoria, descripcion, activo FROM dbo.CategoriasProblema WHERE id_categoria = @id',
     { id },
@@ -170,5 +262,14 @@ export async function updateCategory(id: number, dto: UpdateCategoryDto): Promis
     'SELECT id_categoria, nombre_categoria, descripcion, activo FROM dbo.CategoriasProblema WHERE id_categoria = @id',
     { id },
   );
+  await recordAudit({
+    entidad: AUDIT_ENTITIES.CATEGORIA,
+    registroId: id,
+    accion: dto.activo !== undefined && dto.activo !== existing.activo
+      ? AUDIT_ACTIONS.CAMBIAR_ESTADO
+      : AUDIT_ACTIONS.ACTUALIZAR,
+    actor,
+    resumenDatos: { anterior: existing, actualizado: updated, cambios: dto },
+  });
   return updated!;
 }

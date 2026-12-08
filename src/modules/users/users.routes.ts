@@ -27,6 +27,11 @@ usersRouter.get(
   asyncHandler(controller.technicians),
 );
 usersRouter.get(
+  '/roles',
+  authorize(ROLES.ADMIN_IT),
+  asyncHandler(controller.roles),
+);
+usersRouter.get(
   '/:id',
   authorize(ROLES.ADMIN_IT),
   validate({ params: userIdParamSchema }),

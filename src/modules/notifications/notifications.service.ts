@@ -136,7 +136,12 @@ async function insertNotification(
   return row!;
 }
 
-/** Avisa a todo el equipo de IT (administradores y tecnicos) sobre un reporte nuevo. */
+/**
+ * Avisa a los administradores sobre un reporte nuevo. El ticket aun no tiene
+ * tecnico asignado y la API solo permite verlo al administrador o al dueno, asi
+ * que notificar a todos los tecnicos generaba enlaces que terminaban en 403.
+ * Al tecnico se le avisa cuando el ticket queda asignado a el.
+ */
 export async function notifyNewTicket(
   transaction: sql.Transaction,
   input: {
@@ -153,11 +158,10 @@ export async function notifyNewTicket(
        FROM dbo.Usuarios u
       INNER JOIN dbo.Roles r ON r.id_rol = u.id_rol
       WHERE u.activo = 1
-        AND r.nombre_rol IN (@rol_admin, @rol_tecnico)
+        AND r.nombre_rol = @rol_admin
         AND u.id_usuario <> @actor_id`,
     {
       rol_admin: ROLES.ADMIN_IT,
-      rol_tecnico: ROLES.TECNICO_IT,
       actor_id: input.actorId,
     },
   );
@@ -178,6 +182,34 @@ export async function notifyNewTicket(
     );
   }
   return notificaciones;
+}
+
+/**
+ * Avisa al tecnico en cuanto un ticket queda bajo su responsabilidad. A partir
+ * de ese momento la API le permite consultar el detalle sin recibir 403.
+ */
+export async function notifyTicketAssigned(
+  transaction: sql.Transaction,
+  input: {
+    idTicket: number;
+    folio: string | null;
+    asunto: string;
+    idTecnico: number;
+    actorId: number;
+  },
+): Promise<NotificationRow[]> {
+  if (input.idTecnico === input.actorId) return [];
+
+  const folio = input.folio ?? `TCK-${input.idTicket}`;
+  return [
+    await insertNotification(transaction, {
+      idUsuario: input.idTecnico,
+      idTicket: input.idTicket,
+      tipo: 'ESTADO_ACTUALIZADO',
+      titulo: `Ticket ${folio} asignado a ti`,
+      mensaje: `${input.asunto} · Revisa el detalle para iniciar la atencion.`,
+    }),
+  ];
 }
 
 /** Avisa al solicitante cuando su reporte cambia de estado. */

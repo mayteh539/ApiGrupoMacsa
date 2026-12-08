@@ -7,6 +7,7 @@ import * as controller from './empleados.controller';
 import {
   createEmployeeSchema,
   employeeIdParamSchema,
+  exportEmployeesQuerySchema,
   listEmployeesQuerySchema,
   updateEmployeeSchema,
 } from './empleados.dto';
@@ -25,6 +26,18 @@ employeesRouter.get(
   '/para-usuario',
   authorize(ROLES.ADMIN_IT),
   asyncHandler(controller.listForUser),
+);
+// Exportaciones disponibles para todos los roles autenticados.
+// Deben ir antes de '/:id' para que no sean capturadas como un id.
+employeesRouter.get(
+  '/exportar-pdf',
+  validate({ query: exportEmployeesQuerySchema }),
+  asyncHandler(controller.exportPdf),
+);
+employeesRouter.get(
+  '/exportar-xlsx',
+  validate({ query: exportEmployeesQuerySchema }),
+  asyncHandler(controller.exportXlsx),
 );
 employeesRouter.get(
   '/:id',

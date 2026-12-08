@@ -9,8 +9,12 @@ import {
   addNoteSchema,
   assignTicketSchema,
   changeStatusSchema,
+  conformitySchema,
   createTicketSchema,
+  deleteTicketSchema,
   listTicketsQuerySchema,
+  pauseTicketSchema,
+  resumeTicketSchema,
   ticketIdParamSchema,
 } from './tickets.dto';
 
@@ -24,6 +28,7 @@ ticketsRouter.get(
 );
 
 ticketsRouter.get('/resumen', asyncHandler(controller.mySummary));
+ticketsRouter.get('/actividad', asyncHandler(controller.systemActivity));
 
 ticketsRouter.get(
   '/:id',
@@ -33,14 +38,15 @@ ticketsRouter.get(
 
 ticketsRouter.post(
   '/',
-  uploadTicketImage.single('imagen'),
+  authorize(ROLES.ADMIN_IT, ROLES.SOLICITANTE),
+  uploadTicketImage.array('imagen', 5),
   validate({ body: createTicketSchema }),
   asyncHandler(controller.create),
 );
 
 ticketsRouter.patch(
   '/:id/asignar',
-  authorize(ROLES.ADMIN_IT),
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
   validate({ params: ticketIdParamSchema, body: assignTicketSchema }),
   asyncHandler(controller.assign),
 );
@@ -52,8 +58,30 @@ ticketsRouter.patch(
   asyncHandler(controller.changeStatus),
 );
 
+ticketsRouter.patch(
+  '/:id/pausar',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
+  validate({ params: ticketIdParamSchema, body: pauseTicketSchema }),
+  asyncHandler(controller.pause),
+);
+
+ticketsRouter.patch(
+  '/:id/reanudar',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
+  validate({ params: ticketIdParamSchema, body: resumeTicketSchema }),
+  asyncHandler(controller.resume),
+);
+
+ticketsRouter.post(
+  '/:id/conformidad',
+  authorize(ROLES.SOLICITANTE),
+  validate({ params: ticketIdParamSchema, body: conformitySchema }),
+  asyncHandler(controller.registerConformity),
+);
+
 ticketsRouter.post(
   '/:id/notas',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
   validate({ params: ticketIdParamSchema, body: addNoteSchema }),
   asyncHandler(controller.addNote),
 );
@@ -63,4 +91,12 @@ ticketsRouter.post(
   uploadTicketImage.single('imagen'),
   validate({ params: ticketIdParamSchema }),
   asyncHandler(controller.addAttachment),
+);
+
+/** Baja logica auditada: administrador, tecnico asignado o solicitante dueno. */
+ticketsRouter.delete(
+  '/:id',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT, ROLES.SOLICITANTE),
+  validate({ params: ticketIdParamSchema, body: deleteTicketSchema }),
+  asyncHandler(controller.remove),
 );

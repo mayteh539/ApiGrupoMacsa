@@ -14,13 +14,25 @@ import {
 export const assetsRouter = Router();
 assetsRouter.use(authenticate);
 
+// Catalogo liviano para el formulario de tickets: cualquier usuario autenticado
+// puede consultarlo, pero no el inventario completo de equipos.
+assetsRouter.get('/para-tickets', asyncHandler(controller.listForTickets));
+
 assetsRouter.get(
   '/',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
   validate({ query: listAssetsQuerySchema }),
   asyncHandler(controller.list),
 );
 assetsRouter.get(
+  '/:id/historial',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
+  validate({ params: assetIdParamSchema }),
+  asyncHandler(controller.history),
+);
+assetsRouter.get(
   '/:id',
+  authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT),
   validate({ params: assetIdParamSchema }),
   asyncHandler(controller.getById),
 );

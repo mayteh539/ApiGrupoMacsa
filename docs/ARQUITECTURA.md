@@ -93,6 +93,7 @@ Motor: **SQL Server 2019+**. Base: `DB_MACSA_TICKETS`, en 3FN.
 | `Tickets` | Entidad central | FKs a solicitante, técnico, equipo, categoría y empleado; snapshot `id_empleado` + `area_centro_costo`; `CHECK` de prioridad, estado y fechas; `ROWVERSION` |
 | `TicketAdjuntos` | Metadatos de imágenes | FK a ticket; `CHECK` de tamaño > 0 |
 | `HistorialTickets` | Kardex inmutable | FK a ticket y usuario; solo `INSERT` |
+| `AuditoriaAcciones` | Auditoría global de acciones y eliminaciones | Sin FK a las entidades auditadas; snapshots de actor/rol y `resumen_datos` JSON; solo `INSERT` |
 | `EncuestasFinalizacion` | Satisfacción del solicitante | `id_ticket` único; `CHECK` nivel 1–5 |
 
 Relaciones:
@@ -194,6 +195,7 @@ Errores lanzados: `50010` transición inválida, `50011` falta técnico,
 | `08_notificaciones.sql` | Notificaciones | Sí |
 | `10_empleados.sql` | Maestro de empleados, FK, triggers y vistas de trazabilidad; recrea `vw_TicketsDetalle` con la definición definitiva | Sí |
 | `11_catalogos.sql` | Catálogos de estados, prioridades, categorías de equipo y estados operativos; agrega `es_administracion` y FKs por código | Sí |
+| `12_auditoria.sql` | `AuditoriaAcciones`, índices de consulta y trigger de inmutabilidad | Sí |
 
 ```powershell
 cd C:\Users\mayte\Documents\ApiGrupoMacsa

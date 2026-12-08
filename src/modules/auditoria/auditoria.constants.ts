@@ -1,0 +1,49 @@
+/** Valores estables escritos en dbo.AuditoriaAcciones. */
+export const AUDIT_ENTITIES = {
+  TICKET: 'Ticket',
+  EQUIPO: 'Equipo',
+  EMPLEADO: 'Empleado',
+  USUARIO: 'Usuario',
+  DEPARTAMENTO: 'Departamento',
+  CATEGORIA: 'Categoria',
+  ENCUESTA: 'Encuesta',
+  SESION: 'Sesion',
+  REPORTE: 'Reporte',
+} as const;
+
+export type AuditEntity = (typeof AUDIT_ENTITIES)[keyof typeof AUDIT_ENTITIES];
+
+export const AUDIT_ACTIONS = {
+  CREAR: 'CREAR',
+  ACTUALIZAR: 'ACTUALIZAR',
+  ELIMINAR: 'ELIMINAR',
+  ASIGNAR: 'ASIGNAR',
+  CAMBIAR_ESTADO: 'CAMBIAR_ESTADO',
+  CAMBIAR_ROL: 'CAMBIAR_ROL',
+  AGREGAR_NOTA: 'AGREGAR_NOTA',
+  AGREGAR_ADJUNTO: 'AGREGAR_ADJUNTO',
+  PAUSAR: 'PAUSAR',
+  REANUDAR: 'REANUDAR',
+  CERRAR_TICKET: 'CERRAR_TICKET',
+  RECHAZAR_SOLUCION: 'RECHAZAR_SOLUCION',
+  CAMBIAR_PERMISOS: 'CAMBIAR_PERMISOS',
+  RESPONDER_ENCUESTA: 'RESPONDER_ENCUESTA',
+  INICIAR_SESION: 'INICIAR_SESION',
+  CERRAR_SESION: 'CERRAR_SESION',
+  CAMBIAR_CONTRASENA: 'CAMBIAR_CONTRASENA',
+  ACTUALIZAR_PERFIL: 'ACTUALIZAR_PERFIL',
+  EXPORTAR_EMPLEADOS_PDF: 'EXPORTAR_EMPLEADOS_PDF',
+  EXPORTAR_EMPLEADOS_XLSX: 'EXPORTAR_EMPLEADOS_XLSX',
+  EXPORTAR_REPORTES_PDF: 'EXPORTAR_REPORTES_PDF',
+  EXPORTAR_REPORTES_XLSX: 'EXPORTAR_REPORTES_XLSX',
+} as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
+
+/** Etiquetas cortas usadas en la vista de auditoria de la app. */
+export const AUDIT_ROLE_LABELS: Record<string, string> = {
+  ADMIN_IT: 'Administrador',
+  TECNICO_IT: 'Técnico',
+  SOLICITANTE: 'Usuario',
+  AUDITOR: 'Auditor',
+};

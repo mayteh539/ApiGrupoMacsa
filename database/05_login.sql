@@ -10,7 +10,7 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'macsa_app')
 BEGIN
     CREATE LOGIN macsa_app
-        WITH PASSWORD = N'MacsaApp2026!',
+        WITH PASSWORD = N'${DB_APP_LOGIN_PASSWORD}',
              CHECK_POLICY = ON,
              CHECK_EXPIRATION = OFF;
 END

@@ -15,6 +15,7 @@ export const createAssetSchema = z.object({
   modelo: z.string().trim().max(50).optional().nullable(),
   serie: z.string().trim().max(100).optional().nullable(),
   id_departamento: z.coerce.number().int().positive(),
+  id_empleado_responsable: z.coerce.number().int().positive().nullable().optional(),
   estado_operativo: z.enum(assetOperationalStatuses).optional(),
   activo: z.boolean().optional(),
   fecha_ingreso: z

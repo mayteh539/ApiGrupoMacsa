@@ -13,6 +13,11 @@ import {
   updateDepartmentSchema,
 } from './catalogs.dto';
 
+/** Catalogos de solo lectura para cualquier usuario autenticado. */
+export const ticketCatalogRouter = Router();
+ticketCatalogRouter.use(authenticate);
+ticketCatalogRouter.get('/', asyncHandler(controller.getTicketCatalog));
+
 export const departmentsRouter = Router();
 departmentsRouter.use(authenticate);
 

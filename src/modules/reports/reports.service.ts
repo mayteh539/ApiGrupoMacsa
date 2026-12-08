@@ -106,6 +106,38 @@ export async function getTicketsByDepartment(): Promise<CountByKey[]> {
   );
 }
 
+export async function getTicketsByCostCenter(): Promise<CountByKey[]> {
+  const centro = `ISNULL(NULLIF(LTRIM(RTRIM(area_centro_costo)), N''), N'Sin centro de costo')`;
+  return query<CountByKey>(
+    `SELECT ${centro} AS clave, COUNT(*) AS total
+       FROM dbo.Tickets
+      GROUP BY ${centro}
+      ORDER BY total DESC, clave`,
+  );
+}
+
+export interface EmployeeTraceabilityRow {
+  codigo_ticket: string | null;
+  fecha_creacion: string;
+  asunto: string;
+  estado: string;
+  empleado: string | null;
+  area_centro_costo: string | null;
+  empleado_equipo: string | null;
+  area_centro_costo_equipo: string | null;
+}
+
+/** Detalle de tickets con el empleado y centro de costo de cada registro. */
+export async function getEmployeeTraceability(limit = 100): Promise<EmployeeTraceabilityRow[]> {
+  return query<EmployeeTraceabilityRow>(
+    `SELECT TOP (@limit) codigo_ticket, fecha_creacion, asunto, estado,
+            empleado, area_centro_costo, empleado_equipo, area_centro_costo_equipo
+       FROM dbo.vw_TicketsDetalle
+      ORDER BY fecha_creacion DESC, id_ticket DESC`,
+    { limit },
+  );
+}
+
 export interface TopEquipment {
   id_equipo: number;
   codigo_activo: string;
@@ -211,4 +243,215 @@ export async function getTrend(days = 30): Promise<TrendPoint[]> {
       ORDER BY dia`,
     { dias: days },
   );
+}
+
+export function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  const text = String(value).replace(/"/g, '""');
+  return /[",\r\n]/.test(text) ? `"${text}"` : text;
+}
+
+export function csvRow(cells: unknown[]): string {
+  return cells.map(csvCell).join(',');
+}
+
+/** Construye un informe CSV unico con todas las metricas disponibles. */
+export async function buildReportCsv(): Promise<string> {
+  const [
+    dashboard,
+    status,
+    priority,
+    category,
+    department,
+    costCenter,
+    employeeTraceability,
+    equipment,
+    requesters,
+    resolutionTimes,
+    satisfaction,
+    distribution,
+    trend,
+  ] = await Promise.all([
+    getDashboard(),
+    getTicketsByStatus(),
+    getTicketsByPriority(),
+    getTicketsByCategory(),
+    getTicketsByDepartment(),
+    getTicketsByCostCenter(),
+    getEmployeeTraceability(100),
+    getTopEquipment(10),
+    getTopRequesters(10),
+    getResolutionTimes(),
+    getSatisfactionSummary(),
+    getSatisfactionDistribution(),
+    getTrend(30),
+  ]);
+
+  const lines: string[] = [
+    csvRow(['Reporte general de tickets - Grupo Macsa']),
+    csvRow(['Generado', new Date().toISOString()]),
+    '',
+    csvRow(['RESUMEN']),
+    csvRow(['Indicador', 'Valor']),
+    csvRow(['Total de tickets', dashboard.total_tickets]),
+    csvRow(['Abiertos', dashboard.abiertos]),
+    csvRow(['Asignados', dashboard.asignados]),
+    csvRow(['En proceso', dashboard.en_proceso]),
+    csvRow(['Resueltos', dashboard.resueltos]),
+    csvRow(['Cerrados', dashboard.cerrados]),
+    csvRow(['Cancelados', dashboard.cancelados]),
+    csvRow(['Creados hoy', dashboard.creados_hoy]),
+    csvRow(['Creados en 7 dias', dashboard.creados_semana]),
+    csvRow(['Creados en 30 dias', dashboard.creados_mes]),
+    csvRow([
+      'Promedio de resolucion (min)',
+      dashboard.promedio_minutos_resolucion ?? 'Sin datos',
+    ]),
+    csvRow([
+      'Promedio de satisfaccion',
+      dashboard.promedio_satisfaccion ?? 'Sin datos',
+    ]),
+    csvRow(['Encuestas', dashboard.total_encuestas]),
+    csvRow(['Encuestas pendientes', dashboard.pendientes_encuesta]),
+  ];
+
+  const addCountSection = (titulo: string, rows: CountByKey[]): void => {
+    lines.push('', csvRow([titulo]), csvRow(['Clave', 'Total']));
+    for (const row of rows) lines.push(csvRow([row.clave, row.total]));
+  };
+
+  addCountSection('TICKETS POR ESTADO', status);
+  addCountSection('TICKETS POR PRIORIDAD', priority);
+  addCountSection('TICKETS POR CATEGORIA', category);
+  addCountSection('TICKETS POR DEPARTAMENTO', department);
+  addCountSection('TICKETS POR CENTRO DE COSTO', costCenter);
+
+  lines.push(
+    '',
+    csvRow(['TRAZABILIDAD POR EMPLEADO']),
+    csvRow([
+      'Ticket',
+      'Fecha creacion',
+      'Asunto',
+      'Estado',
+      'Empleado',
+      'Area / Centro de costo',
+      'Empleado responsable del equipo',
+      'Area / Centro de costo del equipo',
+    ]),
+  );
+  for (const row of employeeTraceability) {
+    lines.push(
+      csvRow([
+        row.codigo_ticket,
+        row.fecha_creacion,
+        row.asunto,
+        row.estado,
+        row.empleado,
+        row.area_centro_costo,
+        row.empleado_equipo,
+        row.area_centro_costo_equipo,
+      ]),
+    );
+  }
+
+  lines.push(
+    '',
+    csvRow(['EQUIPOS CON MAS FALLAS']),
+    csvRow([
+      'Codigo',
+      'Equipo',
+      'Categoria',
+      'Departamento',
+      'Total tickets',
+      'Abiertos',
+      'Cerrados',
+    ]),
+  );
+  for (const row of equipment) {
+    lines.push(
+      csvRow([
+        row.codigo_activo,
+        row.nombre_equipo,
+        row.categoria,
+        row.nombre_departamento,
+        row.total_tickets,
+        row.abiertos,
+        row.cerrados,
+      ]),
+    );
+  }
+
+  lines.push(
+    '',
+    csvRow(['SOLICITANTES CON MAS TICKETS']),
+    csvRow([
+      'Usuario',
+      'Nombre',
+      'Departamento',
+      'Total tickets',
+      'Abiertos',
+    ]),
+  );
+  for (const row of requesters) {
+    lines.push(
+      csvRow([
+        row.usuario,
+        row.nombre_completo,
+        row.nombre_departamento,
+        row.total_tickets,
+        row.abiertos,
+      ]),
+    );
+  }
+
+  lines.push(
+    '',
+    csvRow(['TIEMPOS DE RESOLUCION']),
+    csvRow([
+      'Tecnico',
+      'Categoria',
+      'Resueltos',
+      'Promedio minutos',
+    ]),
+  );
+  for (const row of resolutionTimes) {
+    lines.push(
+      csvRow([
+        row.tecnico,
+        row.nombre_categoria,
+        row.resueltos,
+        row.promedio_minutos ?? 'Sin datos',
+      ]),
+    );
+  }
+
+  lines.push(
+    '',
+    csvRow(['SATISFACCION']),
+    csvRow(['Indicador', 'Valor']),
+    csvRow(['Total encuestas', satisfaction.total_encuestas]),
+    csvRow([
+      'Promedio',
+      satisfaction.promedio_satisfaccion ?? 'Sin datos',
+    ]),
+    csvRow(['Solucionados', satisfaction.solucionados]),
+    csvRow(['No solucionados', satisfaction.no_solucionados]),
+  );
+  for (const row of distribution) {
+    lines.push(
+      csvRow([`Nivel ${row.nivel_satisfaccion}`, row.total]),
+    );
+  }
+
+  lines.push(
+    '',
+    csvRow(['TENDENCIA DE TICKETS (ULTIMOS 30 DIAS)']),
+    csvRow(['Fecha', 'Creados', 'Atendidos']),
+  );
+  for (const row of trend) {
+    lines.push(csvRow([row.dia, row.total, row.atendidos]));
+  }
+
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
 }

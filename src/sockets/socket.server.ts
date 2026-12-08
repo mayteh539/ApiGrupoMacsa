@@ -2,17 +2,14 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/environment';
+import { getSessionUser, passwordSignature } from '../modules/auth/auth.service';
 import { logger } from '../shared/logger';
 import type { AuthUser } from '../types/express';
-import type { Role } from '../constants/roles.constant';
 
 let io: Server | null = null;
 
 interface SocketTokenPayload extends jwt.JwtPayload {
-  usuario: string;
-  nombre_completo: string;
-  rol: Role;
-  id_departamento: number;
+  pwd_sig: string;
 }
 
 function resolveCorsOrigin(): boolean | string[] {
@@ -28,7 +25,10 @@ export function initSocketServer(httpServer: HttpServer): Server {
     },
   });
 
-  io.use((socket, next) => {
+  // Mismas reglas que el middleware HTTP: ademas de la firma JWT se valida el
+  // estado actual en SQL Server, de modo que un token anterior a un cambio de
+  // contrasena, rol o estado no pueda abrir un canal Socket.io.
+  io.use(async (socket, next) => {
     try {
       const token =
         (socket.handshake.auth?.token as string | undefined) ??
@@ -37,14 +37,23 @@ export function initSocketServer(httpServer: HttpServer): Server {
       if (!token) return next(new Error('Token de acceso requerido'));
 
       const payload = jwt.verify(token, env.JWT_SECRET) as SocketTokenPayload;
-      if (!payload.sub) return next(new Error('Token invalido'));
+      if (!payload.sub || !payload.pwd_sig) {
+        return next(new Error('Token invalido'));
+      }
+
+      const session = await getSessionUser(Number(payload.sub));
+      if (!session) return next(new Error('Usuario no encontrado'));
+      if (!session.activo) return next(new Error('El usuario esta inactivo'));
+      if (payload.pwd_sig !== passwordSignature(session.password_hash)) {
+        return next(new Error('La sesion ya no es valida'));
+      }
 
       const user: AuthUser = {
-        id_usuario: Number(payload.sub),
-        usuario: payload.usuario,
-        nombre_completo: payload.nombre_completo,
-        rol: payload.rol,
-        id_departamento: payload.id_departamento,
+        id_usuario: session.id_usuario,
+        usuario: session.usuario,
+        nombre_completo: session.nombre_completo,
+        rol: session.rol,
+        id_departamento: session.id_departamento,
       };
 
       socket.data.user = user;

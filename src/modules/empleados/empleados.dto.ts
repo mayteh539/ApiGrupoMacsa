@@ -21,6 +21,12 @@ export const listEmployeesQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
 
+/** Las exportaciones traen todos los empleados que coinciden, sin paginacion. */
+export const exportEmployeesQuerySchema = listEmployeesQuerySchema.omit({
+  page: true,
+  limit: true,
+});
+
 export const employeeIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
@@ -28,3 +34,4 @@ export const employeeIdParamSchema = z.object({
 export type CreateEmployeeDto = z.infer<typeof createEmployeeSchema>;
 export type UpdateEmployeeDto = z.infer<typeof updateEmployeeSchema>;
 export type ListEmployeesQuery = z.infer<typeof listEmployeesQuerySchema>;
+export type ExportEmployeesQuery = z.infer<typeof exportEmployeesQuerySchema>;

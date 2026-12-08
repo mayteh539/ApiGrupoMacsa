@@ -16,7 +16,7 @@ async function main(): Promise<void> {
     logger.warn('La base de datos no respondio al arranque; el servicio reintentara por peticion');
   }
 
-  server.listen(env.PORT, '0.0.0.0', () => {
+  server.listen(env.PORT, env.HOST, () => {
     logger.info(
       {
         port: env.PORT,

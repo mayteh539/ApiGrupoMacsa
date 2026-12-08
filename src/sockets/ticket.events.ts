@@ -1,4 +1,5 @@
 import { ROLES } from '../constants/roles.constant';
+import { PUSH_SOUND } from '../modules/push/push-payload';
 import { getIO } from './socket.server';
 
 export interface TicketEventPayload {
@@ -12,12 +13,18 @@ export interface TicketEventPayload {
   solicitante?: string | null;
   tecnico?: string | null;
   mensaje?: string;
+  sound?: string;
+  alert_key?: string;
 }
 
 function emit(room: string, event: string, payload: TicketEventPayload): void {
   const io = getIO();
   if (!io) return;
-  io.to(room).emit(event, payload);
+  io.to(room).emit(event, {
+    ...payload,
+    sound: PUSH_SOUND,
+    alert_key: `${event}:${payload.id_ticket}`,
+  });
 }
 
 export function emitTicketCreated(payload: TicketEventPayload): void {

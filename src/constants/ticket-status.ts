@@ -21,11 +21,20 @@ export const TICKET_STATUSES = [
 export const TICKET_PRIORITIES = ['BAJA', 'MEDIA', 'ALTA', 'CRITICA'] as const;
 export type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 
+export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
+  ABIERTO: 'Abierto',
+  ASIGNADO: 'Asignado',
+  EN_PROCESO: 'En proceso',
+  RESUELTO: 'Resuelto',
+  CERRADO: 'Cerrado',
+  CANCELADO: 'Cancelado',
+};
+
 export const STATUS_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
   ABIERTO: ['ASIGNADO', 'EN_PROCESO', 'CANCELADO'],
   ASIGNADO: ['EN_PROCESO', 'ABIERTO', 'CANCELADO'],
   EN_PROCESO: ['RESUELTO', 'CANCELADO'],
-  RESUELTO: ['CERRADO'],
+  RESUELTO: ['CERRADO', 'EN_PROCESO'],
   CERRADO: [],
   CANCELADO: [],
 };

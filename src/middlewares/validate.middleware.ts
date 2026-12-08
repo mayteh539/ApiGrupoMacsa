@@ -21,6 +21,10 @@ export const validate = (schemas: RequestSchemas): RequestHandler => {
       next();
     } catch (error) {
       removeUploadedFile(req.file?.path);
+      const files = req.files;
+      if (Array.isArray(files)) {
+        for (const file of files) removeUploadedFile(file.path);
+      }
       next(error);
     }
   };

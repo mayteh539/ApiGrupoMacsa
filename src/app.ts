@@ -77,7 +77,7 @@ export function createApp(): Express {
       version: '1.0.0',
       docs: `${env.API_PREFIX}/docs`,
       health: `${env.API_PREFIX}/health`,
-      apk: '/apk/MacsaTickets-v1.0.0.apk',
+      apk: `/apk/${env.APK_FILE_NAME}`,
     });
   });
 

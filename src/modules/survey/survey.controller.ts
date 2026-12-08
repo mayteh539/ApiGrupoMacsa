@@ -22,6 +22,7 @@ export async function submit(req: Request, res: Response): Promise<void> {
     req.user!,
     id_ticket,
     req.validated.body as CreateSurveyDto,
+    req.file,
   );
   res.status(201).json({ survey });
 }

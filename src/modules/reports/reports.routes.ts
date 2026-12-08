@@ -4,10 +4,12 @@ import { authenticate, authorize } from '../../middlewares/auth.middleware';
 import { validate } from '../../middlewares/validate.middleware';
 import { asyncHandler } from '../../shared/http';
 import * as controller from './reports.controller';
-import { reportQuerySchema } from './reports.dto';
+import { reportExportSchema, reportQuerySchema } from './reports.dto';
 
 export const reportsRouter = Router();
-reportsRouter.use(authenticate, authorize(ROLES.ADMIN_IT, ROLES.TECNICO_IT));
+// Consulta y exportacion disponibles para administracion y auditoria.
+// El resto de modulos sigue restringido a ADMIN_IT.
+reportsRouter.use(authenticate, authorize(ROLES.ADMIN_IT, ROLES.AUDITOR));
 
 reportsRouter.get('/dashboard', asyncHandler(controller.dashboard));
 reportsRouter.get('/por-estado', asyncHandler(controller.byStatus));
@@ -30,4 +32,10 @@ reportsRouter.get(
   '/tendencia',
   validate({ query: reportQuerySchema }),
   asyncHandler(controller.trend),
+);
+reportsRouter.get('/exportar-csv', asyncHandler(controller.exportCsv));
+reportsRouter.post(
+  '/exportacion',
+  validate({ body: reportExportSchema }),
+  asyncHandler(controller.registerExport),
 );

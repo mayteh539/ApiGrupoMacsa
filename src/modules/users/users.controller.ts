@@ -14,7 +14,10 @@ export async function getById(req: Request, res: Response): Promise<void> {
 }
 
 export async function create(req: Request, res: Response): Promise<void> {
-  const user = await usersService.createUser(req.validated.body as CreateUserDto);
+  const user = await usersService.createUser(
+    req.validated.body as CreateUserDto,
+    req.user!,
+  );
   res.status(201).json({ user });
 }
 
@@ -23,9 +26,14 @@ export async function update(req: Request, res: Response): Promise<void> {
   const user = await usersService.updateUser(
     id,
     req.validated.body as UpdateUserDto,
-    req.user!.id_usuario,
+    req.user!,
   );
   res.status(200).json({ user });
+}
+
+export async function roles(_req: Request, res: Response): Promise<void> {
+  const data = await usersService.listRoles();
+  res.status(200).json({ data });
 }
 
 export async function technicians(_req: Request, res: Response): Promise<void> {
